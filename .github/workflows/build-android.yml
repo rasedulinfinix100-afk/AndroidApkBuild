@@ -108,7 +108,7 @@ jobs:
           }
           target = Path("android-template/app/src/main/assets/build-config.json")
           target.parent.mkdir(parents=True, exist_ok=True)
-          target.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\\n")
+          target.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n")
           print("Inputs validated. Website URL is stored in the APK configuration.")
 
       - name: Generate launcher icon and app label
@@ -140,7 +140,7 @@ jobs:
           values = res / "values"
           values.mkdir(parents=True, exist_ok=True)
           import xml.sax.saxutils as xu
-          (values / "strings.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <string name="app_name">'+xu.escape(name)+'</string>\\n</resources>\\n')
+          (values / "strings.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">'+xu.escape(name)+'</string>\n</resources>\n')
           PY
 
       - name: Set up Java 17
@@ -197,7 +197,7 @@ jobs:
         working-directory: android-template
         run: |
           set -euo pipefail
-          TASK_SUFFIX="$(printf '%s' "$BUILD_VARIANT" | sed 's/^./\\U&/')"
+          if [ "$BUILD_VARIANT" = "release" ]; then TASK_SUFFIX="Release"; else TASK_SUFFIX="Debug"; fi
           if [ "$OUTPUT" = "apk" ] || [ "$OUTPUT" = "both" ]; then
             gradle --no-daemon ":app:assemble${TASK_SUFFIX}" -PappId="$PACKAGE_ID" -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
           fi
@@ -209,8 +209,8 @@ jobs:
         if: ${{ inputs.output == 'apk' || inputs.output == 'both' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Website-App-${{ env.BUILD_VARIANT }}-APK
-          path: android-template/app/build/outputs/apk/${{ env.BUILD_VARIANT }}/*.apk
+          name: Website-App-APK
+          path: android-template/app/build/outputs/apk/*/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -218,7 +218,7 @@ jobs:
         if: ${{ inputs.output == 'aab' || inputs.output == 'both' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Website-App-${{ env.BUILD_VARIANT }}-AAB
-          path: android-template/app/build/outputs/bundle/${{ env.BUILD_VARIANT }}/*.aab
+          name: Website-App-AAB
+          path: android-template/app/build/outputs/bundle/*/*.aab
           if-no-files-found: error
           retention-days: 14
