@@ -89,10 +89,10 @@ jobs:
           if not name or len(name) > 40 or any(ord(c) < 32 for c in name):
               raise SystemExit("App name must contain 1-40 printable characters.")
           package = os.environ["PACKAGE_ID"].strip()
-          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+", package):
+          if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", package):
               raise SystemExit("Invalid package ID. Example: com.example.myapp")
           version = os.environ["VERSION_NAME"].strip()
-          if not re.fullmatch(r"[0-9]+(?:\\.[0-9A-Za-z-]+)*", version):
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9A-Za-z-]+)*", version):
               raise SystemExit("Invalid version name.")
           code = int(os.environ["VERSION_CODE"])
           if code < 1 or code > 2100000000:
