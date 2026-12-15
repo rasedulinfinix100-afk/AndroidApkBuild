@@ -1,1 +1,39 @@
-# AndroidApkBuild
+# AndroidApkBuild — Personal Website to Android Builder
+
+A personal-use Android app builder. It runs only when you manually start a GitHub Actions workflow. There is no public builder website, database, or Supabase integration.
+
+## Build from an Android phone
+
+1. Open the repository's **Actions** tab.
+2. If GitHub asks, enable Actions for this repository.
+3. Select **Build Personal Android App**.
+4. Tap **Run workflow** and keep the branch as `main`.
+5. Enter your website's full HTTPS URL, app name, package ID, version name and version code.
+6. Choose APK, AAB, or both. Choose whether the Android back button navigates inside the website, whether the app uses fullscreen, and whether website downloads are allowed.
+7. Tap **Run workflow**. When it finishes, open the run and download the file under **Artifacts**.
+
+## Signing and testing
+
+- If all four signing secrets are configured, the workflow creates signed **release** APK/AAB files.
+- If no signing secrets are configured, it creates automatically signed **debug** APK/AAB files for installation and testing. Debug builds are not intended for Play Store publication.
+- If you want persistent release updates, create a new keystore on a trusted device and add these repository secrets under **Settings → Secrets and variables → Actions**:
+  - `ANDROID_KEYSTORE_BASE64`
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
+- Never upload a keystore or signing password into the repository. The keystore inside the original starter ZIP is treated as compromised and is not included.
+- Keep the same new keystore safely backed up for every future release of the same app.
+- Increase the version code for every new release.
+
+## Included behavior
+
+- Website loads in a native Android WebView.
+- HTTPS URLs only; same-site navigation remains in the app and external links open in the browser.
+- Optional Android back navigation, fullscreen mode, and file downloads.
+- Launcher icon is generated from the app name during each build.
+- App configuration is generated privately inside the GitHub Actions runner; it is not committed back to the repository.
+- No user database, payment logic, wallet integration, or Supabase project is used.
+
+## Notes
+
+This is a starter builder. Test the APK on your phone with your actual website before relying on it. Some websites may block WebView, require special login redirects, file upload handling, push notifications, or native integrations; those capabilities are not promised by this initial version.
