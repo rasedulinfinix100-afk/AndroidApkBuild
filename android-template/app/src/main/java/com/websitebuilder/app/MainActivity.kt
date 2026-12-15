@@ -97,7 +97,7 @@ class MainActivity : Activity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
+                    this@MainActivity.progress.progress = newProgress
                     if (newProgress >= 100) {
                         loaded = true
                         webView.visibility = View.VISIBLE
@@ -125,11 +125,11 @@ class MainActivity : Activity() {
                     loaded = false
                     webView.visibility = View.INVISIBLE
                     loading.visibility = View.VISIBLE
-                    progress.progress = 0
+                    this@MainActivity.progress.progress = 0
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (progress.progress >= 100) {
+                    if (this@MainActivity.progress.progress >= 100) {
                         loaded = true
                         webView.visibility = View.VISIBLE
                         loading.visibility = View.GONE
