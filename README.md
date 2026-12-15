@@ -30,7 +30,7 @@ A personal-use Android app builder. It runs only when you manually start a GitHu
 - Website loads in a native Android WebView.
 - HTTPS URLs only; same-site navigation remains in the app and external links open in the browser.
 - Optional Android back navigation, fullscreen mode, and file downloads.
-- Launcher icon is generated from the app name during each build.
+- Custom launcher icon: upload your square or rectangular PNG to `assets/app-icon.png` on the `main` branch. The build automatically resizes it for Android launcher densities; if the file is absent, an icon is generated from the app name.
 - App configuration is generated privately inside the GitHub Actions runner; it is not committed back to the repository.
 - No user database, payment logic, wallet integration, or Supabase project is used.
 
