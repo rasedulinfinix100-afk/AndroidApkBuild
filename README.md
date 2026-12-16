@@ -37,3 +37,10 @@ A personal-use Android app builder. It runs only when you manually start a GitHu
 ## Notes
 
 This is a starter builder. Test the APK on your phone with your actual website before relying on it. Some websites may block WebView, require special login redirects, file upload handling, push notifications, or native integrations; those capabilities are not promised by this initial version.
+
+
+## RRGD888 website app detection
+
+The WebView exposes one read-only JavaScript marker, `window.RRGD888Android.getAppMarker()`, returning `RRGD888_ANDROID_APP_V1`. The website uses this only to suppress its browser APK-download bottom sheet inside the installed app. The bridge has no native actions and exposes no account, wallet, payment, file, or database access.
+
+After this native change is committed, build a new APK from **Actions → Build Personal Android App** using the same website URL, package ID, app name, and signing setup as the existing app. Install/update that new APK to activate the detection. Previously installed APKs do not contain this bridge and will continue to be treated as ordinary browsers by the website.
