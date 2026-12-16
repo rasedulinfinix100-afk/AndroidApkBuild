@@ -21,6 +21,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -30,6 +31,12 @@ import org.json.JSONObject
 import android.util.Base64
 
 class MainActivity : Activity() {
+    // Read-only identity marker for the website. It exposes no privileged native operations.
+    class RRGD888WebBridge {
+        @JavascriptInterface
+        fun getAppMarker(): String = "RRGD888_ANDROID_APP_V1"
+    }
+
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
     private lateinit var loading: LinearLayout
@@ -93,6 +100,7 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            addJavascriptInterface(RRGD888WebBridge(), "RRGD888Android")
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             webChromeClient = object : WebChromeClient() {
