@@ -163,6 +163,23 @@ jobs:
           values.mkdir(parents=True, exist_ok=True)
           (values / "strings.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">'+xu.escape(name)+'</string>\n</resources>\n')
           PY
+      - name: Prepare custom splash screen
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          source = Path("assets/splash-screen.png")
+          if not source.is_file():
+              raise SystemExit("Missing required splash image: assets/splash-screen.png")
+          with Image.open(source) as image:
+              if image.format != "PNG":
+                  raise SystemExit("assets/splash-screen.png must be a valid PNG image.")
+              image.verify()
+          target = Path("android-template/app/src/main/assets/splash-screen.png")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_bytes(source.read_bytes())
+          print("Custom splash screen prepared for the Android app.")
+          PY
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
