@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -29,6 +31,7 @@ import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -45,6 +48,8 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
     private lateinit var loading: FrameLayout
+    private lateinit var offlinePanel: FrameLayout
+    private var lastPageUrl = ""
     private lateinit var connectionMessage: TextView
     private lateinit var progress: ProgressBar
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -57,13 +62,12 @@ class MainActivity : Activity() {
 
     private val connectionWatcher = object : Runnable {
         override fun run() {
-            if (!::loading.isInitialized || loading.visibility != View.VISIBLE) return
-            val offline = !hasValidatedInternet()
-            val slow = System.currentTimeMillis() - loadStartedAt >= 12_000L
-            if (offline || slow) {
-                connectionMessage.visibility = View.VISIBLE
+            if (!::offlinePanel.isInitialized || offlinePanel.visibility != View.VISIBLE) return
+            if (hasValidatedInternet()) {
+                retryPage()
+            } else {
+                mainHandler.postDelayed(this, 2_500L)
             }
-            mainHandler.postDelayed(this, 2_000L)
         }
     }
 
@@ -123,9 +127,101 @@ class MainActivity : Activity() {
         progressComplete = false
         loadStartedAt = System.currentTimeMillis()
         connectionMessage.visibility = View.GONE
+        offlinePanel.visibility = View.GONE
         loading.visibility = View.VISIBLE
         mainHandler.removeCallbacks(connectionWatcher)
-        mainHandler.post(connectionWatcher)
+    }
+
+    private fun showOffline() {
+        mainHandler.removeCallbacks(connectionWatcher)
+        loading.visibility = View.GONE
+        webView.visibility = View.INVISIBLE
+        offlinePanel.visibility = View.VISIBLE
+        mainHandler.postDelayed(connectionWatcher, 2_500L)
+    }
+
+    private fun retryPage() {
+        mainHandler.removeCallbacks(connectionWatcher)
+        offlinePanel.visibility = View.GONE
+        loading.visibility = View.VISIBLE
+        webView.visibility = View.INVISIBLE
+        val target = lastPageUrl.ifBlank { startUrl }
+        webView.loadUrl(target)
+    }
+
+    private fun makeOfflinePanel() {
+        val bg = Color.rgb(8, 5, 7)
+        val red = Color.rgb(255, 23, 68)
+        val gold = Color.rgb(255, 210, 28)
+        offlinePanel = FrameLayout(this).apply {
+            setBackgroundColor(bg)
+            visibility = View.GONE
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(32), dp(28), dp(32))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(23, 3, 10), Color.rgb(40, 0, 10), Color.rgb(9, 4, 8))
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), 0x88FF1744.toInt())
+            }
+        }
+        val icon = TextView(this).apply {
+            text = "⌁"
+            textSize = 58f
+            gravity = Gravity.CENTER
+            setTextColor(gold)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val title = TextView(this).apply {
+            text = "NO INTERNET CONNECTION"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val description = TextView(this).apply {
+            text = "Please check your internet connection and try again."
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFD6C9CE.toInt())
+            setPadding(0, dp(12), 0, dp(24))
+        }
+        val retry = TextView(this).apply {
+            text = "↻   TRY AGAIN"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF190B00.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFFFFE52D.toInt(), 0xFFFFB000.toInt(), 0xFFFF8B00.toInt())
+            ).apply { cornerRadius = dp(12).toFloat() }
+            setPadding(dp(28), dp(14), dp(28), dp(14))
+            setOnClickListener { if (hasValidatedInternet()) retryPage() }
+        }
+        val waiting = TextView(this).apply {
+            text = "WAITING FOR NETWORK CONNECTION..."
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFBCB1B5.toInt())
+            setPadding(0, dp(24), 0, 0)
+        }
+        content.addView(icon, LinearLayout.LayoutParams(-1, dp(76)))
+        content.addView(title, LinearLayout.LayoutParams(-1, -2))
+        content.addView(description, LinearLayout.LayoutParams(-1, -2))
+        content.addView(retry, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            width = dp(190)
+        })
+        content.addView(waiting, LinearLayout.LayoutParams(-1, -2))
+        offlinePanel.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
+            setMargins(dp(22), dp(22), dp(22), dp(22))
+        })
+        root.addView(offlinePanel, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun finishLoadingIfReady() {
@@ -177,8 +273,18 @@ class MainActivity : Activity() {
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    if (!url.isNullOrBlank()) lastPageUrl = url
                     beginLoading()
                     webView.visibility = View.INVISIBLE
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request?.isForMainFrame == true) showOffline()
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -243,6 +349,7 @@ class MainActivity : Activity() {
         )
 
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
+        makeOfflinePanel()
         setContentView(root)
     }
 
