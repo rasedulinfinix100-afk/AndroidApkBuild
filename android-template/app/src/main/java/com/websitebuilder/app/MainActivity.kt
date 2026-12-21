@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -123,7 +124,10 @@ class MainActivity : Activity() {
     private fun registerNetworkCallback() {
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         try {
-            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(request, networkCallback)
         } catch (_: Exception) { }
         if (!hasValidatedInternet() && appPrefs.getBoolean("home_loaded_once", false)) {
             showNativeOfflineNotice()
