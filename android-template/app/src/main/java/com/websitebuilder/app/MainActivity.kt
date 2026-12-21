@@ -5,12 +5,16 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -23,7 +27,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
-import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -39,12 +43,28 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private lateinit var root: FrameLayout
-    private lateinit var loading: LinearLayout
+    private lateinit var loading: FrameLayout
+    private lateinit var connectionMessage: TextView
     private lateinit var progress: ProgressBar
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var loadStartedAt = 0L
+    private var pageFinished = false
+    private var progressComplete = false
     private var startUrl = ""
     private var allowBack = true
     private var allowDownloads = true
-    private var loaded = false
+
+    private val connectionWatcher = object : Runnable {
+        override fun run() {
+            if (!::loading.isInitialized || loading.visibility != View.VISIBLE) return
+            val offline = !hasValidatedInternet()
+            val slow = System.currentTimeMillis() - loadStartedAt >= 12_000L
+            if (offline || slow) {
+                connectionMessage.visibility = View.VISIBLE
+            }
+            mainHandler.postDelayed(this, 2_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,9 +107,37 @@ class MainActivity : Activity() {
     private var fullscreen = false
     private fun readFullscreen() = fullscreen
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun hasValidatedInternet(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun beginLoading() {
+        pageFinished = false
+        progressComplete = false
+        loadStartedAt = System.currentTimeMillis()
+        connectionMessage.visibility = View.GONE
+        loading.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(connectionWatcher)
+        mainHandler.post(connectionWatcher)
+    }
+
+    private fun finishLoadingIfReady() {
+        if (pageFinished && progressComplete) {
+            mainHandler.removeCallbacks(connectionWatcher)
+            loading.visibility = View.GONE
+            webView.visibility = View.VISIBLE
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildLayout() {
-        root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(245, 247, 250)) }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         webView = WebView(this).apply {
             visibility = View.INVISIBLE
             settings.javaScriptEnabled = true
@@ -105,11 +153,10 @@ class MainActivity : Activity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    this@MainActivity.progress.progress = newProgress
+                    progress.progress = newProgress
                     if (newProgress >= 100) {
-                        loaded = true
-                        webView.visibility = View.VISIBLE
-                        loading.visibility = View.GONE
+                        progressComplete = true
+                        finishLoadingIfReady()
                     }
                 }
             }
@@ -130,18 +177,13 @@ class MainActivity : Activity() {
                 }
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    loaded = false
+                    beginLoading()
                     webView.visibility = View.INVISIBLE
-                    loading.visibility = View.VISIBLE
-                    this@MainActivity.progress.progress = 0
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (this@MainActivity.progress.progress >= 100) {
-                        loaded = true
-                        webView.visibility = View.VISIBLE
-                        loading.visibility = View.GONE
-                    }
+                    pageFinished = true
+                    finishLoadingIfReady()
                 }
             }
             setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
@@ -166,34 +208,40 @@ class MainActivity : Activity() {
             })
         }
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
-        loading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+
+        loading = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val splash = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            val bitmap = assets.open("splash-screen.png").use { BitmapFactory.decodeStream(it) }
+            setImageBitmap(bitmap)
+            contentDescription = "RRGD888 splash screen"
+        }
+        loading.addView(splash, FrameLayout.LayoutParams(-1, -1))
+
+        val spinner = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(Color.rgb(255, 190, 0))
+        }
+        loading.addView(
+            spinner,
+            FrameLayout.LayoutParams(dp(58), dp(58), Gravity.CENTER)
+        )
+
+        connectionMessage = TextView(this).apply {
+            text = "Check Internet Connection"
+            textSize = 15f
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
-            setBackgroundColor(Color.WHITE)
+            setShadowLayer(5f, 0f, 1f, Color.BLACK)
+            visibility = View.GONE
         }
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 100
-            progress = 0
-        }
-        val title = TextView(this).apply {
-            text = "Loading your website"
-            textSize = 18f
-            setTextColor(Color.rgb(35, 45, 60))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 18)
-        }
-        val subtitle = TextView(this).apply {
-            text = "Please wait…"
-            textSize = 13f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 0)
-        }
-        loading.addView(title, LinearLayout.LayoutParams(-1, -2))
-        loading.addView(progress, LinearLayout.LayoutParams(-1, 8).apply { setMargins(24, 0, 24, 0) })
-        loading.addView(subtitle, LinearLayout.LayoutParams(-1, -2))
+        loading.addView(
+            connectionMessage,
+            FrameLayout.LayoutParams(-1, dp(44), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                setMargins(dp(16), 0, dp(16), dp(42))
+            }
+        )
+
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
     }
@@ -213,6 +261,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(connectionWatcher)
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
