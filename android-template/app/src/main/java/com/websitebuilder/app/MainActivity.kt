@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
@@ -62,6 +63,8 @@ class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var loading: FrameLayout
     private lateinit var offlinePanel: FrameLayout
+    private lateinit var nativeOfflineNotice: TextView
+    private lateinit var connectivityManager: ConnectivityManager
     private var lastPageUrl = ""
     private lateinit var connectionMessage: TextView
     private lateinit var progress: ProgressBar
@@ -74,6 +77,58 @@ class MainActivity : Activity() {
     private var allowDownloads = true
     private val appPrefs by lazy { getSharedPreferences("app_state", Context.MODE_PRIVATE) }
     private var offlineCachedMode = false
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            mainHandler.postDelayed({
+                if (!hasValidatedInternet() && ::nativeOfflineNotice.isInitialized) {
+                    showNativeOfflineNotice()
+                }
+            }, 700L)
+        }
+
+        override fun onAvailable(network: Network) {
+            mainHandler.post {
+                if (hasValidatedInternet()) {
+                    hideNativeOfflineNotice()
+                    if (::offlinePanel.isInitialized && offlinePanel.visibility == View.VISIBLE) retryPage()
+                }
+            }
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            mainHandler.post {
+                if (hasValidatedInternet()) hideNativeOfflineNotice()
+                else showNativeOfflineNotice()
+            }
+        }
+    }
+
+    private fun showNativeOfflineNotice() {
+        if (!::nativeOfflineNotice.isInitialized || isFinishing) return
+        nativeOfflineNotice.visibility = View.VISIBLE
+        // The Android app owns the offline notice; suppress the website's browser-style bar.
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(
+                "(function(){var s=document.getElementById('rrgd-native-offline-style');if(!s){s=document.createElement('style');s.id='rrgd-native-offline-style';s.textContent='#casino-offline-notice{display:none!important}';(document.head||document.documentElement).appendChild(s);}})();",
+                null
+            )
+        }
+    }
+
+    private fun hideNativeOfflineNotice() {
+        if (::nativeOfflineNotice.isInitialized) nativeOfflineNotice.visibility = View.GONE
+    }
+
+    private fun registerNetworkCallback() {
+        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback)
+        } catch (_: Exception) { }
+        if (!hasValidatedInternet() && appPrefs.getBoolean("home_loaded_once", false)) {
+            showNativeOfflineNotice()
+        }
+    }
 
     private val connectionWatcher = object : Runnable {
         override fun run() {
@@ -99,6 +154,7 @@ class MainActivity : Activity() {
         }
         offlineCachedMode = !hasValidatedInternet() && appPrefs.getBoolean("home_loaded_once", false)
         buildLayout()
+        registerNetworkCallback()
         if (!hasValidatedInternet() && !appPrefs.getBoolean("home_loaded_once", false)) {
             showOffline()
         } else if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
@@ -335,6 +391,10 @@ class MainActivity : Activity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageFinished = true
+                    webView.evaluateJavascript(
+                        "(function(){var s=document.getElementById('rrgd-native-offline-style');if(!s){s=document.createElement('style');s.id='rrgd-native-offline-style';s.textContent='#casino-offline-notice{display:none!important}';(document.head||document.documentElement).appendChild(s);}})();",
+                        null
+                    )
                     if (hasValidatedInternet()) {
                         appPrefs.edit().putBoolean("home_loaded_once", true).apply()
                     } else {
@@ -365,6 +425,24 @@ class MainActivity : Activity() {
             })
         }
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
+
+        nativeOfflineNotice = TextView(this).apply {
+            text = "NO INTERNET CONNECTION"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(25, 11, 0))
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(255, 190, 0))
+            }
+            visibility = View.GONE
+            elevation = dp(8).toFloat()
+        }
+        root.addView(
+            nativeOfflineNotice,
+            FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        )
 
         loading = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val splash = ImageView(this).apply {
@@ -427,6 +505,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(connectionWatcher)
+        if (::connectivityManager.isInitialized) {
+            try { connectivityManager.unregisterNetworkCallback(networkCallback) } catch (_: Exception) { }
+        }
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
