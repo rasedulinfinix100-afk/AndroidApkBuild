@@ -2,6 +2,7 @@ package com.websitebuilder.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
@@ -254,9 +255,16 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (allowBack && ::webView.isInitialized && webView.canGoBack()) {
             webView.goBack()
-        } else {
-            super.onBackPressed()
+            return
         }
+
+        AlertDialog.Builder(this)
+            .setTitle("Exit App?")
+            .setMessage("Do you want to exit the app?")
+            .setPositiveButton("Exit") { _, _ -> finish() }
+            .setNegativeButton("Cancel", null)
+            .setCancelable(true)
+            .show()
     }
 
     override fun onDestroy() {
