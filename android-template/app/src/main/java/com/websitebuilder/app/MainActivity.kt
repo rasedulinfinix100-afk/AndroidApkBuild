@@ -153,7 +153,6 @@ class MainActivity : Activity() {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
                     if (newProgress >= 100) {
                         progressComplete = true
                         finishLoadingIfReady()
