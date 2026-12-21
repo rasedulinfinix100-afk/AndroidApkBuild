@@ -40,9 +40,22 @@ import android.util.Base64
 
 class MainActivity : Activity() {
     // Read-only identity marker for the website. It exposes no privileged native operations.
-    class RRGD888WebBridge {
+    inner class RRGD888WebBridge {
         @JavascriptInterface
         fun getAppMarker(): String = "RRGD888_ANDROID_APP_V1"
+
+        @JavascriptInterface
+        fun showOfflineDialog() {
+            runOnUiThread {
+                if (!isFinishing) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("CHECK INTERNET CONNECTION")
+                        .setMessage("Please connect to the internet to use this feature.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
     }
 
     private lateinit var webView: WebView
@@ -59,6 +72,8 @@ class MainActivity : Activity() {
     private var startUrl = ""
     private var allowBack = true
     private var allowDownloads = true
+    private val appPrefs by lazy { getSharedPreferences("app_state", Context.MODE_PRIVATE) }
+    private var offlineCachedMode = false
 
     private val connectionWatcher = object : Runnable {
         override fun run() {
@@ -82,8 +97,11 @@ class MainActivity : Activity() {
                 or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         }
+        offlineCachedMode = !hasValidatedInternet() && appPrefs.getBoolean("home_loaded_once", false)
         buildLayout()
-        if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
+        if (!hasValidatedInternet() && !appPrefs.getBoolean("home_loaded_once", false)) {
+            showOffline()
+        } else if (savedInstanceState != null && webView.restoreState(savedInstanceState) != null) {
             // Restored WebView session.
         } else {
             webView.loadUrl(startUrl)
@@ -145,8 +163,35 @@ class MainActivity : Activity() {
         offlinePanel.visibility = View.GONE
         loading.visibility = View.VISIBLE
         webView.visibility = View.INVISIBLE
+        offlineCachedMode = false
+        webView.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         val target = lastPageUrl.ifBlank { startUrl }
         webView.loadUrl(target)
+    }
+
+    private fun injectOfflineClickGuard() {
+        val script = """
+            (function () {
+              if (window.__rrOfflineGuardInstalled) return;
+              window.__rrOfflineGuardInstalled = true;
+              document.addEventListener('click', function (event) {
+                var target = event.target && event.target.closest
+                  ? event.target.closest('a,button,[role="button"],input[type="button"],input[type="submit"]')
+                  : null;
+                if (target) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (window.RRGD888Android) window.RRGD888Android.showOfflineDialog();
+                }
+              }, true);
+              document.addEventListener('submit', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (window.RRGD888Android) window.RRGD888Android.showOfflineDialog();
+              }, true);
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun makeOfflinePanel() {
@@ -245,6 +290,7 @@ class MainActivity : Activity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            settings.cacheMode = if (offlineCachedMode) android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK else android.webkit.WebSettings.LOAD_DEFAULT
             addJavascriptInterface(RRGD888WebBridge(), "RRGD888Android")
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
@@ -289,6 +335,11 @@ class MainActivity : Activity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     pageFinished = true
+                    if (hasValidatedInternet()) {
+                        appPrefs.edit().putBoolean("home_loaded_once", true).apply()
+                    } else {
+                        injectOfflineClickGuard()
+                    }
                     finishLoadingIfReady()
                 }
             }
